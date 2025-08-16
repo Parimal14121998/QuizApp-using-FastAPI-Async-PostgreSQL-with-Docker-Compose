@@ -1,0 +1,41 @@
+services:
+  db:
+    image: postgres:16
+    container_name: fastapi-postgres
+    environment:
+      POSTGRES_USER: fastapi_user
+      POSTGRES_PASSWORD: fastapi_password
+      POSTGRES_DB: fastapi_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fastapi_user -d fastapi_db"]
+      interval: 5s
+      retries: 5
+      timeout: 3s
+
+  web:
+    build: .
+    container_name: my-fastapi-app
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+asyncpg://fastapi_user:fastapi_password@db:5432/fastapi_db
+
+    ports:
+      - "8000:8000"
+    volumes:
+      - .:/app
+    command: >
+      sh -c "until pg_isready -h db -p 5432 -U fastapi_user;
+             do echo '⏳ Waiting for Postgres...';
+             sleep 2;
+             done;
+             echo '✅ Postgres is up, starting FastAPI';
+             uvicorn main:app --host 0.0.0.0 --port 8000 --reload"
+
+volumes:
+  pgdata:
